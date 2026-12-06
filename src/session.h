@@ -6,6 +6,7 @@
 #include <QMap>
 #include <QString>
 
+#include "markup.h"
 #include "parser.h"
 
 // What a hunt costs per action, in PEC (1 PED = 100 PEC). A shot costs the
@@ -64,6 +65,9 @@ public:
 
     double costPed() const;
     double netPed() const { return m_lootPed - costPed(); }
+    // Loot valued at what it sells for, using the player's markup entries.
+    double lootWithMarkup(const MarkupBook &markup) const;
+    double returnWithMarkup(const MarkupBook &markup) const;
     // TT loot as a percentage of what was spent; 0 until something is spent.
     double returnPercent() const;
     double hitRate() const { return shots() ? 100.0 * hits() / shots() : 0; }
@@ -77,6 +81,7 @@ public:
     const QMap<QString, double> &skills() const { return m_skills; }
     const QMap<QString, double> &attributes() const { return m_attributes; }
     const QMap<QString, double> &lootByItem() const { return m_lootByItem; }
+    const QMap<QString, double> &lootQtyByItem() const { return m_lootQtyByItem; }
     const QList<Loot> &loot() const { return m_loot; }
     const QList<Global> &globals() const { return m_globals; }
     int myGlobals() const { return m_myGlobals; }
@@ -96,7 +101,7 @@ private:
     double m_damageDealt = 0, m_damageTaken = 0, m_healed = 0;
 
     QDateTime m_first, m_last, m_lastKillTime, m_lastMission;
-    QMap<QString, double> m_skills, m_attributes, m_lootByItem;
+    QMap<QString, double> m_skills, m_attributes, m_lootByItem, m_lootQtyByItem;
     QList<Loot> m_loot;
     QList<Global> m_globals;
     QList<double> m_returnHistory;

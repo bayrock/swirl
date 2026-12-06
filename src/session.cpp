@@ -19,6 +19,18 @@ double Session::returnPercent() const {
     return cost > 0 ? 100.0 * m_lootPed / cost : 0;
 }
 
+double Session::lootWithMarkup(const MarkupBook &markup) const {
+    double total = 0;
+    for (auto it = m_lootByItem.cbegin(); it != m_lootByItem.cend(); ++it)
+        total += markup.apply(it.key(), it.value(), m_lootQtyByItem.value(it.key()));
+    return total;
+}
+
+double Session::returnWithMarkup(const MarkupBook &markup) const {
+    const double cost = costPed();
+    return cost > 0 ? 100.0 * lootWithMarkup(markup) / cost : 0;
+}
+
 double Session::damagePerPec() const {
     const double pec = shots() * m_costs.perShotPec;
     return pec > 0 ? m_damageDealt / pec : 0;
@@ -55,6 +67,7 @@ void Session::add(const Event &event) {
         }
         m_lootPed += value;
         m_lootByItem[event.text("item")] += value;
+        m_lootQtyByItem[event.text("item")] += event.number("qty");
         m_loot << Loot{event.time, event.text("item"), event.number("qty"), value};
         if (newKill)
             m_returnHistory << returnPercent();
@@ -135,15 +148,18 @@ QJsonObject Session::toJson() const {
     o["my_hofs"] = m_myHofs;
     o["globals_seen"] = m_globals.size();
 
-    QJsonObject skills, attributes, items;
+    QJsonObject skills, attributes, items, quantities;
     for (auto it = m_skills.cbegin(); it != m_skills.cend(); ++it)
         skills[it.key()] = it.value();
     for (auto it = m_attributes.cbegin(); it != m_attributes.cend(); ++it)
         attributes[it.key()] = it.value();
     for (auto it = m_lootByItem.cbegin(); it != m_lootByItem.cend(); ++it)
         items[it.key()] = it.value();
+    for (auto it = m_lootQtyByItem.cbegin(); it != m_lootQtyByItem.cend(); ++it)
+        quantities[it.key()] = it.value();
     o["skills"] = skills;
     o["attributes"] = attributes;
     o["loot_by_item"] = items;
+    o["loot_qty_by_item"] = quantities;
     return o;
 }

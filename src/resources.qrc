@@ -7,6 +7,16 @@
         <file alias="FeedRow.qml">FeedRow.qml</file>
         <file alias="SettingsPanel.qml">SettingsPanel.qml</file>
         <file alias="HelpOverlay.qml">HelpOverlay.qml</file>
+        <file alias="SessionView.qml">SessionView.qml</file>
+        <file alias="HistoryView.qml">HistoryView.qml</file>
+        <file alias="HistoryRow.qml">HistoryRow.qml</file>
+        <file alias="SkillsView.qml">SkillsView.qml</file>
+        <file alias="MarkupView.qml">MarkupView.qml</file>
+        <file alias="GearField.qml">GearField.qml</file>
+        <file alias="Sparkline.qml">Sparkline.qml</file>
+        <file alias="InlineField.qml">InlineField.qml</file>
+        <file alias="HuntOverlay.qml">HuntOverlay.qml</file>
+        <file alias="Format.js">Format.js</file>
         <file alias="i18n/en.json">i18n/en.json</file>
     </qresource>
     <qresource prefix="/patterns">

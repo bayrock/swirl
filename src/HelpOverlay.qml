@@ -30,10 +30,12 @@ Rectangle {
             Repeater {
                 model: [
                     ["Space", qsTr("Start or stop a session")],
-                    ["S", qsTr("Settings: costs, avatar, log")],
+                    ["S", qsTr("Settings: loadout, stop-loss, overlay, log")],
                     ["R", qsTr("Look for chat.log again")],
+                    ["1 – 4", qsTr("Session, History, Skills, Markup")],
+                    ["O", qsTr("Show or hide the overlay over the game")],
                     ["?", qsTr("Show or hide this help")],
-                    ["Esc", qsTr("Close")],
+                    ["Esc", qsTr("Close, or leave a text field")],
                     ["Q", qsTr("Quit")]
                 ]
                 delegate: RowLayout {

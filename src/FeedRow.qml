@@ -7,6 +7,7 @@ Item {
     id: row
     property string label
     property string figure
+    property string note
     property real fraction: 0
     property bool accent: false
 
@@ -25,13 +26,22 @@ Item {
     Label {
         anchors.left: parent.left
         anchors.leftMargin: 6
-        anchors.right: value.left
+        anchors.right: noteLabel.left
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
         text: row.label
         elide: Text.ElideRight
         color: row.accent ? theme.accent : theme.foreground
         font.pixelSize: 13
+    }
+    Label {
+        id: noteLabel
+        anchors.right: value.left
+        anchors.rightMargin: row.note.length ? 10 : 0
+        anchors.verticalCenter: parent.verticalCenter
+        text: row.note
+        color: theme.muted
+        font.pixelSize: 11
     }
     Label {
         id: value

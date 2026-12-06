@@ -4,7 +4,16 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include <QStandardPaths>
+
 #include "backend.h"
+#include "gear.h"
+#include "markup.h"
 #include "loglocator.h"
 #include "logtailer.h"
 #include "parser.h"
@@ -19,6 +28,15 @@ class SwirlTests : public QObject {
     Q_OBJECT
 
 private slots:
+    // Keeps the tests away from the user's own settings, history, item list
+    // and pattern files: QStandardPaths points at ~/.qttest instead.
+    void initTestCase()
+    {
+        QStandardPaths::setTestModeEnabled(true);
+        QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/swirl").removeRecursively();
+        QDir(QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/swirl").removeRecursively();
+    }
+
     // --- Parser -----------------------------------------------------------
 
     void parsesEachEventType_data()
@@ -335,6 +353,363 @@ private slots:
         QCOMPARE(store.sessions().first().summary.value("kills").toInt(), 1);
     }
 
+
+    // --- Pattern files ----------------------------------------------------
+
+    void parserTriesUserPatternsFirstAndSortsLines()
+    {
+        Parser parser;
+        // A made-up format: "[19:00:00] System: message".
+        QJsonObject set{{"name", "test-format"},
+                        {"timestamp", "HH:mm:ss"},
+                        {"line", "^\\[(?<ts>\\d{2}:\\d{2}:\\d{2})\\] (?<channel>\\w+): (?<speaker>)(?<body>.*)$"},
+                        {"rules", QJsonArray{QJsonObject{{"event", "loot"}, {"channel", "System"},
+                                                         {"pattern", "^Got (?<item>.+) worth (?<value>[\\d.]+)$"}}}}};
+        QString error;
+        QVERIFY2(parser.addJson(QJsonDocument(set).toJson(), &error), qPrintable(error));
+        QCOMPARE(parser.name(), QString("test-format + classic"));
+
+        Event event;
+        QCOMPARE(parser.classify("[19:00:00] System: Got Shrapnel worth 1.5", &event), Parser::Kind::Event);
+        QCOMPARE(event.text("item"), QString("Shrapnel"));
+        // The built-in Classic patterns still work beside it.
+        QCOMPARE(parser.classify("2026-12-06 19:00:00 [System] [] You missed", &event), Parser::Kind::Event);
+        QCOMPARE(parser.classify("2026-12-06 19:00:00 [System] [] Item(s) repaired successfully", &event),
+                 Parser::Kind::Skipped);
+        QCOMPARE(parser.classify("2026-12-06 19:00:00 [Local] [Some Player] hello", &event), Parser::Kind::Chat);
+        QCOMPARE(parser.classify("06/12/2026 7:00 PM | System | You missed", &event), Parser::Kind::Unknown);
+        QCOMPARE(parser.classify("", &event), Parser::Kind::Chat);
+    }
+
+    void parserReadsAPatternDirectory()
+    {
+        QTemporaryDir dir;
+        append(dir.filePath("broken.json"), "{ not json");
+        Parser parser;
+        QStringList errors;
+        QCOMPARE(parser.addDirectory(dir.path(), &errors), 0);
+        QCOMPARE(errors.size(), 1);
+        QVERIFY(errors.first().startsWith("broken.json"));
+        QCOMPARE(parser.addDirectory(dir.filePath("missing")), 0);
+    }
+
+    // --- Markup -----------------------------------------------------------
+
+    void markupReadsPastedLines()
+    {
+        QStringList skipped;
+        const auto read = MarkupBook::parse("Item\tMarkup\n"
+                                            "Animal Oil Residue 104.5%\n"
+                                            "Energy Matter Residue\t112,5\n"
+                                            "Weapon Damage Enhancer 1 135%\n"
+                                            "Looted Gun (L) +12.50\n"
+                                            "Shrapnel,101\n"
+                                            "Something 5\n"
+                                            "\n",
+                                            &skipped);
+        QCOMPARE(read.size(), 5);
+        QCOMPARE(read[0].item, QString("Animal Oil Residue"));
+        QCOMPARE(read[0].value, 104.5);
+        QCOMPARE(read[1].value, 112.5);
+        QCOMPARE(read[2].item, QString("Weapon Damage Enhancer 1"));
+        QVERIFY(read[3].absolute);
+        QCOMPARE(read[3].value, 12.5);
+        QCOMPARE(read[4].item, QString("Shrapnel"));
+        QCOMPARE(skipped, QStringList({"Item\tMarkup", "Something 5"}));
+
+        QVERIFY(!MarkupBook::parseValue("Gun", "+5%"));
+        QVERIFY(!MarkupBook::parseValue("", "105"));
+        QVERIFY(!MarkupBook::parseValue("Oil", "abc"));
+    }
+
+    void markupValuesLoot()
+    {
+        MarkupBook book;
+        book.set(*MarkupBook::parseValue("Animal Oil Residue", "110"));
+        book.set(*MarkupBook::parseValue("Looted Gun (L)", "+12.5"));
+        QCOMPARE(book.apply("animal oil residue", 10, 1000), 11.0);
+        QCOMPARE(book.apply("Looted Gun (L)", 3, 2), 28.0);
+        QCOMPARE(book.apply("Unknown", 4, 1), 4.0);
+        book.remove("ANIMAL OIL RESIDUE");
+        QCOMPARE(book.size(), 1);
+
+        Session session;
+        session.setCosts({100, 0});
+        replay(Fixture, session);
+        MarkupBook fixtureBook;
+        fixtureBook.set(*MarkupBook::parseValue("Animal Oil Residue", "200"));
+        const double oil = session.lootByItem().value("Animal Oil Residue");
+        QVERIFY(oil > 0);
+        QCOMPARE(session.lootQtyByItem().value("Animal Oil Residue"), 35.0);
+        QVERIFY(qFuzzyCompare(session.lootWithMarkup(fixtureBook), session.lootPed() + oil));
+        QVERIFY(session.returnWithMarkup(fixtureBook) > session.returnPercent());
+    }
+
+    // --- Gear -------------------------------------------------------------
+
+    void gearCatalogReadsNexusLists()
+    {
+        QTemporaryDir dir;
+        GearCatalog catalog(dir.filePath("gear.json"));
+        QString error;
+        QCOMPARE(catalog.addNexus("weapons", nexusWeapons(), &error), 2);
+        QCOMPARE(catalog.addNexus("weaponamplifiers", nexusAmps(), &error), 1);
+        QCOMPARE(catalog.addNexus("medicalchips", nexusChips(), &error), 1);
+        QCOMPARE(catalog.addNexus("unknown", "[]", &error), -1);
+        QCOMPARE(catalog.addNexus("weapons", "{}", &error), -1);
+        QCOMPARE(catalog.size(), 4);
+
+        const auto fen = catalog.find("armatrix lr-40, fen edition (l)", "weapon");
+        QVERIFY(fen.has_value());
+        QVERIFY(qFuzzyCompare(fen->costPec(), 1.247 + 15.37));
+        QCOMPARE(fen->efficiency, 79.8);
+        // Search: every word, best match first, other slots left out.
+        const auto hits = catalog.search("lr-40", "weapon");
+        QCOMPARE(hits.size(), 2);
+        QCOMPARE(hits.first().name, QString("ArMatrix LR-40 (L)"));
+        QVERIFY(catalog.search("lr-40", "amp").isEmpty());
+        QCOMPARE(catalog.search("restoration 10", "heal").first().maxHeal, 349.8);
+
+        // A second read of a list replaces it rather than adding to it.
+        QCOMPARE(catalog.addNexus("weapons", nexusWeapons(), &error), 2);
+        QCOMPARE(catalog.size(), 4);
+
+        catalog.setUpdated(QDateTime(QDate(2026, 12, 6), QTime(12, 0)));
+        QVERIFY2(catalog.save(&error), qPrintable(error));
+        GearCatalog again(dir.filePath("gear.json"));
+        QVERIFY(again.load());
+        QCOMPARE(again.size(), 4);
+        QCOMPARE(again.updated().date(), QDate(2026, 12, 6));
+        QVERIFY(qFuzzyCompare(again.find("Mayhem L-Amplifier Beta (L)", "amp")->costPec(), 0.019 + 9.98));
+    }
+
+    void gearUpdaterDownloadsEveryList()
+    {
+        // file:// stands in for the Nexus API, so the test runs offline.
+        QTemporaryDir api;
+        append(api.filePath("weapons"), nexusWeapons());
+        append(api.filePath("weaponamplifiers"), nexusAmps());
+        append(api.filePath("medicalchips"), nexusChips());
+        // medicaltools is missing: the others are still saved.
+        qputenv("SWIRL_NEXUS_API", QUrl::fromLocalFile(api.path()).toString().toUtf8());
+
+        QTemporaryDir dir;
+        GearCatalog catalog(dir.filePath("gear.json"));
+        GearUpdater updater(&catalog);
+        QSignalSpy finished(&updater, &GearUpdater::finished);
+        updater.update();
+        QVERIFY(updater.isBusy());
+        QVERIFY(finished.wait(5000));
+        qunsetenv("SWIRL_NEXUS_API");
+        QCOMPARE(finished.first().at(0).toBool(), false);
+        QVERIFY(finished.first().at(1).toString().contains("medicaltools"));
+        QCOMPARE(catalog.size(), 4);
+        GearCatalog saved(dir.filePath("gear.json"));
+        QVERIFY(saved.load());
+        QCOMPARE(saved.size(), 4);
+    }
+
+    // --- Store, history ---------------------------------------------------
+
+    void storeKeepsMarkupAndRemovesSessions()
+    {
+        QTemporaryDir dir;
+        Store store(dir.filePath("swirl.db"));
+        QVERIFY(store.setMarkup(*MarkupBook::parseValue("Animal Oil Residue", "104")));
+        QVERIFY(store.setMarkup(*MarkupBook::parseValue("animal oil residue", "106%")));
+        QVERIFY(store.setMarkup(*MarkupBook::parseValue("Looted Gun (L)", "+3")));
+        MarkupBook book = store.markup();
+        QCOMPARE(book.size(), 2);
+        QCOMPARE(book.get("Animal Oil Residue")->value, 106.0);
+        QVERIFY(store.removeMarkup("LOOTED GUN (L)"));
+        QCOMPARE(store.markup().size(), 1);
+
+        // Started and stopped without a single event: not kept.
+        const qint64 empty = store.beginSession({}, "x", 1, 1);
+        store.endSession(empty, QJsonObject{});
+        QVERIFY(store.sessions().isEmpty());
+
+        Parser parser;
+        Event event;
+        const qint64 id = store.beginSession({}, "x", 1, 1, "Gun · Amp");
+        QVERIFY(parser.parse("2026-12-06 19:00:00 [System] [] You missed", &event));
+        store.addEvents(id, {event});
+        store.endSession(id, QJsonObject{{"shots", 1}});
+        QCOMPARE(store.sessions().first().loadout, QString("Gun · Amp"));
+        QVERIFY(store.deleteSession(id));
+        QVERIFY(store.sessions().isEmpty());
+        QCOMPARE(store.eventCount(id), 0);
+    }
+
+    void storeUpgradesAnOldFile()
+    {
+        QTemporaryDir dir;
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "old");
+            db.setDatabaseName(dir.filePath("swirl.db"));
+            QVERIFY(db.open());
+            QSqlQuery query(db);
+            QVERIFY(query.exec("CREATE TABLE sessions (id INTEGER PRIMARY KEY, name TEXT, started TEXT, ended TEXT,"
+                               " log_path TEXT, per_shot_pec REAL, per_heal_pec REAL, summary TEXT)"));
+            QVERIFY(query.exec("INSERT INTO sessions (started, ended, summary) VALUES"
+                               " ('2026-12-01T10:00:00', '2026-12-01T11:00:00', '{\"loot_ped\": 5}')"));
+            db.close();
+        }
+        QSqlDatabase::removeDatabase("old");
+        Store store(dir.filePath("swirl.db"));
+        QVERIFY2(store.isOpen(), qPrintable(store.error()));
+        QCOMPARE(store.sessions().size(), 1);
+        QCOMPARE(store.sessions().first().summary.value("loot_ped").toInt(), 5);
+        QVERIFY(store.sessions().first().loadout.isEmpty());
+    }
+
+    void storeSumsSkillsPerDay()
+    {
+        QTemporaryDir dir;
+        Store store(dir.filePath("swirl.db"));
+        Parser parser;
+        QList<Event> events;
+        Event event;
+        for (const char *line : {"2026-12-01 10:00:00 [System] [] You have gained 0.5 experience in your Anatomy skill",
+                                 "2026-12-01 11:00:00 [System] [] You have gained 0.25 experience in your Anatomy skill",
+                                 "2026-12-02 10:00:00 [System] [] Your Agility has improved by 0.1",
+                                 "2026-11-01 10:00:00 [System] [] You have gained 9 experience in your Anatomy skill"}) {
+            QVERIFY(parser.parse(line, &event));
+            events << event;
+        }
+        const qint64 id = store.beginSession({}, "x", 1, 1);
+        store.addEvents(id, events);
+        const auto days = store.skillDays(QDate(2026, 11, 20));
+        QCOMPARE(days.size(), 2);
+        for (const auto &day : days) {
+            if (day.name == "Anatomy") {
+                QCOMPARE(day.day, QDate(2026, 12, 1));
+                QCOMPARE(day.amount, 0.75);
+                QVERIFY(!day.attribute);
+            } else {
+                QCOMPARE(day.name, QString("Agility"));
+                QVERIFY(day.attribute);
+            }
+        }
+    }
+
+    void backendLoadoutSetsCosts()
+    {
+        QTemporaryDir dir;
+        GearCatalog catalog(dir.filePath("gear.json"));
+        catalog.addNexus("weapons", nexusWeapons());
+        catalog.addNexus("weaponamplifiers", nexusAmps());
+        catalog.addNexus("medicalchips", nexusChips());
+        QVERIFY(catalog.save());
+
+        {
+            Backend backend(dir.filePath("swirl.db"), dir.filePath("swirl.ini"), dir.filePath("gear.json"));
+            QCOMPARE(backend.gearCount(), 4);
+            QCOMPARE(backend.searchGear("fen", "weapon").size(), 1);
+            backend.setCostPerShot(3);
+            backend.setGear("amp", "Mayhem L-Amplifier Beta (L)");
+            // No weapon yet: a typed-in cost stays.
+            QCOMPARE(backend.costPerShot(), 3.0);
+            backend.setGear("weapon", "ArMatrix LR-40, FEN Edition (L)");
+            QVERIFY(qFuzzyCompare(backend.costPerShot(), 1.247 + 15.37 + 0.019 + 9.98));
+            backend.setGear("heal", "Restoration Chip 10 (L)");
+            QVERIFY(qFuzzyCompare(backend.costPerHeal(), 25.2));
+            QVERIFY(backend.loadoutText().contains("PEC a shot"));
+            backend.setGear("weapon", "No Such Gun");
+            QCOMPARE(backend.weapon(), QString("ArMatrix LR-40, FEN Edition (L)"));
+            backend.setCostPerShot(30);
+            QVERIFY(backend.loadoutText().contains("you set 30.000"));
+            backend.setGear("amp", "");
+            QVERIFY(qFuzzyCompare(backend.costPerShot(), 1.247 + 15.37));
+        }
+        Backend again(dir.filePath("swirl.db"), dir.filePath("swirl.ini"), dir.filePath("gear.json"));
+        QCOMPARE(again.weapon(), QString("ArMatrix LR-40, FEN Edition (L)"));
+        QCOMPARE(again.healTool(), QString("Restoration Chip 10 (L)"));
+        QVERIFY(again.amp().isEmpty());
+    }
+
+    void backendKeepsHistoryAndTheWeek()
+    {
+        QTemporaryDir dir;
+        const QString log = dir.filePath("chat.log");
+        const QString today = QDate::currentDate().toString(Qt::ISODate);
+        append(log, "");
+
+        Backend backend(dir.filePath("swirl.db"), dir.filePath("swirl.ini"), dir.filePath("gear.json"));
+        backend.setLogPath(log);
+        backend.setCostPerShot(100); // 1 PED a shot
+        backend.setStopLoss(2);
+        QVERIFY(backend.importMarkup("Animal Oil Residue 200%\nnonsense").startsWith("Read 1 item"));
+        QVERIFY(backend.start());
+        append(log, (today + " 19:00:00 [System] [] You missed\n" +
+                     today + " 19:00:01 [System] [] You missed\n" +
+                     today + " 19:00:02 [System] [] You missed\n" +
+                     today + " 19:00:03 [System] [] You inflicted 10 points of damage\n" +
+                     today + " 19:00:04 [System] [] You received Animal Oil Residue x (10) Value: 0.50 PED\n").toUtf8());
+        QTRY_COMPARE(backend.stats().value("kills").toInt(), 1);
+        QVariantMap stats = backend.stats();
+        QVERIFY(qFuzzyCompare(stats.value("cost").toDouble(), 4.0));
+        QVERIFY(qFuzzyCompare(stats.value("lootMu").toDouble(), 1.0));
+        QVERIFY(stats.value("hasMarkup").toBool());
+        // 1 PED with markup against 4 PED spent: past the 2 PED stop-loss.
+        QVERIFY(qFuzzyCompare(stats.value("weekNet").toDouble(), -3.0));
+        QVERIFY(stats.value("overStopLoss").toBool());
+        backend.stop();
+
+        QCOMPARE(backend.sessionList().size(), 1);
+        const QVariantMap row = backend.sessionList().first().toMap();
+        QVERIFY(qFuzzyCompare(row.value("returnMu").toDouble(), 25.0));
+        QVERIFY(qFuzzyCompare(backend.totals().value("weekNet").toDouble(), -3.0));
+        QCOMPARE(backend.markupList().first().toMap().value("markup").toString(), QString("200.0%"));
+
+        // Skills over time: nothing gained, so no rows.
+        QVERIFY(backend.skillTrends().isEmpty());
+
+        // Open the saved session, then delete it.
+        backend.replayFile(Fixture);
+        QVERIFY(backend.openSession(row.value("id").toLongLong()));
+        QCOMPARE(backend.viewing(), row.value("id").toLongLong());
+        QCOMPARE(backend.stats().value("shots").toInt(), 4);
+        QVERIFY(backend.deleteSession(row.value("id").toLongLong()));
+        QCOMPARE(backend.viewing(), 0);
+        QVERIFY(backend.sessionList().isEmpty());
+    }
+
+    void backendRecoversASessionCutShort()
+    {
+        QTemporaryDir dir;
+        {
+            Store store(dir.filePath("swirl.db"));
+            Parser parser;
+            Event miss, loot;
+            QVERIFY(parser.parse("2026-12-06 19:00:00 [System] [] You missed", &miss));
+            QVERIFY(parser.parse("2026-12-06 19:00:09 [System] [] You received Shrapnel x (100) Value: 0.01 PED", &loot));
+            const qint64 id = store.beginSession({}, "x", 50, 0);
+            store.addEvents(id, {miss, loot});
+            // No endSession: the app was killed mid-hunt.
+        }
+        Backend backend(dir.filePath("swirl.db"), dir.filePath("swirl.ini"), dir.filePath("gear.json"));
+        QCOMPARE(backend.sessionList().size(), 1);
+        const QVariantMap row = backend.sessionList().first().toMap();
+        QCOMPARE(row.value("kills").toInt(), 1);
+        QVERIFY(qFuzzyCompare(row.value("cost").toDouble(), 0.5));
+        Store store(dir.filePath("swirl.db"));
+        QCOMPARE(store.sessions().first().ended, QDateTime(QDate(2026, 12, 6), QTime(19, 0, 9)));
+    }
+
+    void backendSaysWhenTheLogFormatIsUnknown()
+    {
+        QTemporaryDir dir;
+        QByteArray lines;
+        for (int i = 0; i < 25; ++i)
+            lines += "06/12/2026 7:00 PM | System | You received something\n";
+        append(dir.filePath("new.log"), lines);
+        Backend backend(dir.filePath("swirl.db"), dir.filePath("swirl.ini"), dir.filePath("gear.json"));
+        QVERIFY(backend.replayFile(dir.filePath("new.log")));
+        QCOMPARE(backend.stats().value("unknownLines").toInt(), 25);
+        QVERIFY(backend.status().contains("swirl unmatched"));
+    }
+
     // --- Theme ------------------------------------------------------------
 
     void themeFallsBack()
@@ -446,6 +821,43 @@ private:
             }
         }
         return recognised;
+    }
+
+    // Small stand-ins for the Entropia Nexus lists, in the same shape.
+    static QJsonObject nexusItem(const QString &name, const QJsonObject &economy, const QJsonObject &extra = {})
+    {
+        QJsonObject properties = extra;
+        properties["Economy"] = economy;
+        return QJsonObject{{"Name", name}, {"Properties", properties}};
+    }
+
+    static QByteArray nexusWeapons()
+    {
+        QJsonArray list{
+            nexusItem("ArMatrix LR-40, FEN Edition (L)", {{"Efficiency", 79.8}, {"Decay", 1.247}, {"AmmoBurn", 1537}},
+                      {{"Class", "Ranged"}}),
+            nexusItem("ArMatrix LR-40 (L)", {{"Efficiency", 64.8}, {"Decay", 1.385}, {"AmmoBurn", 1708}},
+                      {{"Class", "Ranged"}}),
+            nexusItem("No Decay Listed", {{"Decay", QJsonValue()}}, {{"Class", "Ranged"}}),
+            nexusItem("Turret", {{"Decay", 1}, {"AmmoBurn", 1}}, {{"Class", "Stationary"}}),
+        };
+        return QJsonDocument(list).toJson();
+    }
+
+    static QByteArray nexusAmps()
+    {
+        return QJsonDocument(QJsonArray{nexusItem("Mayhem L-Amplifier Beta (L)",
+                                                  {{"Efficiency", 75}, {"Decay", 0.019}, {"AmmoBurn", 998}})})
+            .toJson();
+    }
+
+    static QByteArray nexusChips()
+    {
+        QJsonArray list{
+            nexusItem("Restoration Chip 10 (L)", {{"Decay", 24}, {"AmmoBurn", 120}}, {{"MaxHeal", 349.8}}),
+            nexusItem("First Gen Resurrect Chip 8", {{"Decay", 23.52}, {"AmmoBurn", 1200}}, {{"MaxHeal", 0}}),
+        };
+        return QJsonDocument(list).toJson();
     }
 
     static void append(const QString &path, const QByteArray &contents)

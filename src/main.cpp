@@ -12,10 +12,11 @@
 
 #include "backend.h"
 #include "cli.h"
+#include "overlay.h"
 #include "theme.h"
 #include "translator.h"
 
-static const char *Version = "0.1.0";
+static const char *Version = "0.2.0";
 
 int main(int argc, char *argv[]) {
     QStringList arguments;
@@ -50,6 +51,7 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Backend backend;
+    Overlay overlay;
 
     // `swirl open <file>` (or `swirl <file>`) shows a saved log without the game.
     QString file = arguments.value(1) == "open" ? arguments.value(2) : arguments.value(1);
@@ -61,6 +63,9 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
+    // Named "hud" because ApplicationWindow already has an "overlay" property.
+    engine.rootContext()->setContextProperty("hud", &overlay);
+    overlay.attach(&engine);
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;

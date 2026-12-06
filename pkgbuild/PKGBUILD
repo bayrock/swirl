@@ -1,10 +1,10 @@
 pkgname=swirl
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='Entropia Universe hunt tracker: loot, cost, return, skills and globals from chat.log'
 arch=('x86_64' 'aarch64')
 license=('MIT')
-depends=('qt6-base' 'qt6-declarative' 'qt6-wayland')
+depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'layer-shell-qt')
 makedepends=('gcc' 'make')
 source=()
 sha256sums=()

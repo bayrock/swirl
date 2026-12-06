@@ -2,13 +2,14 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import "Format.js" as F
 
 ApplicationWindow {
     id: win
     width: 1100
     height: 720
-    minimumWidth: 760
-    minimumHeight: 520
+    minimumWidth: 820
+    minimumHeight: 540
     visible: true
     title: "Swirl"
     color: theme.background
@@ -22,18 +23,32 @@ ApplicationWindow {
     property bool helpVisible: false
     readonly property var s: backend.stats
     readonly property int pad: 14
+    // Single-key shortcuts stay quiet while a text field has the keyboard,
+    // so typing an item name doesn't open Settings or quit.
+    readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorVisible !== undefined
+    readonly property bool keysFree: !typing && !settings.opened
 
-    function ped(value, digits) {
-        return Number(value).toLocaleString(Qt.locale(), 'f', digits === undefined ? 2 : digits)
+    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: win.helpVisible = !win.helpVisible }
+    Shortcut {
+        sequence: "Esc"
+        context: Qt.ApplicationShortcut
+        onActivated: {
+            win.helpVisible = false
+            if (win.typing)
+                win.contentItem.forceActiveFocus()
+            else
+                settings.close()
+        }
     }
-    function signedPed(value) { return (value > 0 ? "+" : "") + ped(value) }
-
-    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
-    Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; onActivated: { win.helpVisible = false; settings.close() } }
-    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: !settings.opened; onActivated: Qt.quit() }
-    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; enabled: !settings.opened; onActivated: backend.toggle() }
-    Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; enabled: !settings.opened; onActivated: settings.open() }
-    Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; enabled: !settings.opened; onActivated: backend.refreshLogs() }
+    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: win.keysFree; onActivated: Qt.quit() }
+    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; enabled: win.keysFree; onActivated: backend.toggle() }
+    Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; enabled: win.keysFree; onActivated: settings.open() }
+    Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; enabled: win.keysFree; onActivated: backend.refreshLogs() }
+    Shortcut { sequence: "O"; context: Qt.ApplicationShortcut; enabled: win.keysFree; onActivated: hud.toggle() }
+    Shortcut { sequence: "1"; context: Qt.ApplicationShortcut; enabled: win.keysFree; onActivated: tabs.currentIndex = 0 }
+    Shortcut { sequence: "2"; context: Qt.ApplicationShortcut; enabled: win.keysFree; onActivated: tabs.currentIndex = 1 }
+    Shortcut { sequence: "3"; context: Qt.ApplicationShortcut; enabled: win.keysFree; onActivated: tabs.currentIndex = 2 }
+    Shortcut { sequence: "4"; context: Qt.ApplicationShortcut; enabled: win.keysFree; onActivated: tabs.currentIndex = 3 }
 
     // Right-to-left languages mirror the window; the Translator sets the
     // application's layout direction.
@@ -74,9 +89,20 @@ ApplicationWindow {
                     color: theme.muted
                     elide: Text.ElideRight
                 }
+                // The plan's weekly stop-loss, always in sight.
+                Label {
+                    visible: s.stopLoss > 0 && s.weekNet !== 0
+                    text: qsTr("Week %1 / -%2").arg(F.signed(s.weekNet, 0)).arg(F.ped(s.stopLoss, 0))
+                    color: s.overStopLoss ? theme.negative : s.weekNet >= 0 ? theme.positive : theme.muted
+                    font.bold: s.overStopLoss
+                    ToolTip.visible: weekHover.hovered
+                    ToolTip.text: s.overStopLoss ? qsTr("This week's loss has reached your stop-loss. Stop hunting until Monday.")
+                                                 : qsTr("Net this week with markup, against your stop-loss")
+                    HoverHandler { id: weekHover }
+                }
                 Label {
                     visible: s.hours > 0
-                    text: qsTr("%1 h").arg(Number(s.hours).toLocaleString(Qt.locale(), 'f', 2))
+                    text: qsTr("%1 h").arg(F.ped(s.hours, 2))
                     color: theme.muted
                 }
                 Button {
@@ -90,92 +116,26 @@ ApplicationWindow {
                 }
             }
 
-            // The numbers that decide whether a hunt is working.
-            GridLayout {
+            TabBar {
+                id: tabs
+                objectName: "tabs"
                 Layout.fillWidth: true
-                columns: 6
-                columnSpacing: 10
-                rowSpacing: 10
-
-                StatTile {
-                    label: qsTr("Return")
-                    value: s.hasCost ? ped(s.returnPercent, 1) + "%" : "—"
-                    tone: !s.hasCost || s.cost === 0 ? "plain" : s.returnPercent >= 100 ? "good" : s.returnPercent >= 90 ? "plain" : "bad"
-                    hint: s.hasCost ? qsTr("TT loot ÷ cost") : qsTr("Set cost per shot (S)")
-                }
-                StatTile {
-                    label: qsTr("Net")
-                    value: s.hasCost ? signedPed(s.net) : "—"
-                    tone: !s.hasCost ? "plain" : s.net >= 0 ? "good" : "bad"
-                    hint: qsTr("PED, before markup")
-                }
-                StatTile { label: qsTr("Loot (TT)"); value: ped(s.loot); hint: qsTr("%1 PED per kill").arg(ped(s.lootPerKill)) }
-                StatTile { label: qsTr("Cost"); value: s.hasCost ? ped(s.cost) : "—"; hint: s.costPerHour > 0 ? qsTr("%1 PED/h").arg(ped(s.costPerHour, 0)) : "" }
-                StatTile { label: qsTr("Kills"); value: s.kills; hint: qsTr("%1 shots").arg(s.shots) }
-                StatTile {
-                    label: qsTr("Hit / Crit")
-                    value: ped(s.hitRate, 0) + "% / " + ped(s.critRate, 1) + "%"
-                    hint: s.damagePerPec > 0 ? qsTr("%1 damage per PEC").arg(ped(s.damagePerPec, 2)) : ""
-                }
+                background: null
+                TabButton { text: qsTr("Session"); width: implicitWidth + 24 }
+                TabButton { text: qsTr("History"); width: implicitWidth + 24 }
+                TabButton { text: qsTr("Skills"); width: implicitWidth + 24 }
+                TabButton { text: qsTr("Markup"); width: implicitWidth + 24 }
             }
 
-            ReturnChart {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 110
-                values: backend.history
-            }
-
-            // Three feeds side by side.
-            RowLayout {
+            StackLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: win.pad
+                currentIndex: tabs.currentIndex
 
-                Panel {
-                    title: qsTr("Loot")
-                    subtitle: backend.recentLoot.length ? "" : qsTr("Nothing looted yet")
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    Layout.preferredWidth: 4
-                    model: backend.topLoot
-                    delegate: FeedRow {
-                        required property var modelData
-                        width: ListView.view.width
-                        label: modelData.item
-                        figure: ped(modelData.value)
-                        fraction: modelData.share
-                    }
-                }
-                Panel {
-                    title: qsTr("Skills")
-                    subtitle: backend.skills.length ? "" : qsTr("No gains yet")
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    Layout.preferredWidth: 3
-                    model: backend.skills
-                    delegate: FeedRow {
-                        required property var modelData
-                        width: ListView.view.width
-                        label: modelData.name
-                        figure: Number(modelData.amount).toLocaleString(Qt.locale(), 'f', 4)
-                        accent: modelData.attribute
-                    }
-                }
-                Panel {
-                    title: qsTr("Globals")
-                    subtitle: backend.globals.length ? "" : qsTr("Quiet so far")
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    Layout.preferredWidth: 4
-                    model: backend.globals
-                    delegate: FeedRow {
-                        required property var modelData
-                        width: ListView.view.width
-                        label: modelData.time + "  " + modelData.who + " · " + modelData.what
-                        figure: (modelData.hof ? "HoF " : "") + ped(modelData.ped, 0)
-                        accent: modelData.mine
-                    }
-                }
+                SessionView {}
+                HistoryView { onOpened: tabs.currentIndex = 0 }
+                SkillsView {}
+                MarkupView {}
             }
 
             Label {
@@ -188,7 +148,7 @@ ApplicationWindow {
         }
     }
 
-    SettingsPanel { id: settings }
+    SettingsPanel { id: settings; objectName: "settings" }
 
     HelpOverlay {
         anchors.fill: parent
