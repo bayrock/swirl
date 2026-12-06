@@ -127,10 +127,23 @@ RowLayout {
                 Layout.fillHeight: true
                 TextArea {
                     id: paste
-                    placeholderText: "Animal Oil Residue 104.5%\nShrapnel 101\nLooted Gun (L) +12.50"
+                    objectName: "markupPaste"
                     wrapMode: TextEdit.NoWrap
                     font.family: "monospace"
                     font.pixelSize: 12
+
+                    // An example in place of placeholderText: Material floats a
+                    // placeholder up as a label, which collides with typed text
+                    // when it runs over several lines. This one simply goes away
+                    // once the box has the cursor.
+                    Label {
+                        x: paste.leftPadding
+                        y: paste.topPadding
+                        visible: paste.text.length === 0 && !paste.activeFocus
+                        text: "Animal Oil Residue 104.5%\nShrapnel 101\nLooted Gun (L) +12.50"
+                        color: theme.muted
+                        font: paste.font
+                    }
                 }
             }
             Button {
