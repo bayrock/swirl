@@ -16,7 +16,7 @@
 #include "theme.h"
 #include "translator.h"
 
-static const char *Version = "0.2.0";
+static const char *Version = "0.2.1";
 
 int main(int argc, char *argv[]) {
     QStringList arguments;
