@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/patterns">
+        <file alias="classic.json">patterns/classic.json</file>
+    </qresource>
+</RCC>

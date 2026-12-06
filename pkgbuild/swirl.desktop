@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Swirl
+Comment=Track Entropia Universe hunts: loot, cost, return and skills
+Exec=swirl %f
+Icon=swirl
+Terminal=false
+Categories=Game;Utility;
+StartupWMClass=swirl

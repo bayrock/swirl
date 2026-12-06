@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Writes a made-up Classic-format chat.log of a mid-level hunt, for trying
+Swirl without the game and for README screenshots. Every name and number is
+invented; the format matches what the Classic client writes (CRLF endings)."""
+import datetime
+import random
+import sys
+
+out_path = sys.argv[1] if len(sys.argv) > 1 else "demo-hunt.log"
+random.seed(int(sys.argv[2]) if len(sys.argv) > 2 else 7)
+
+t = datetime.datetime(2026, 12, 6, 20, 0, 0)
+lines = []
+
+
+def log(channel, body):
+    lines.append(f"{t:%Y-%m-%d %H:%M:%S} [{channel}] [] {body}")
+
+
+skills = ["Laser Weaponry Technology", "Anatomy", "Aim", "Rifle", "Handgun", "Combat Reflexes",
+          "Dexterity", "Inflict Ranged Damage", "Courage", "Bravado"]
+items = [("Animal Oil Residue", 0.01), ("Atrox Hide", 0.2), ("Atrox Bone", 0.15),
+         ("Animal Muscle Oil", 0.03), ("Animal Eye Oil", 0.05)]
+players = ["Nova Star", "Kira Blue", "Old Fox", "Team Mate"]
+mobs = ["Kerberos Young", "Feffox Dominant", "Argonaut Stalker"]
+
+for kill in range(500):
+    for _ in range(random.randint(4, 8)):
+        t += datetime.timedelta(seconds=2)
+        r = random.random()
+        if r < 0.12:
+            log("System", "You missed")
+        elif r < 0.20:
+            log("System", f"Critical hit - Additional damage! You inflicted {random.uniform(90, 140):.1f} points of damage")
+        else:
+            log("System", f"You inflicted {random.uniform(38, 62):.1f} points of damage")
+        if random.random() < 0.35:
+            log("System", f"You have gained {random.uniform(0.01, 0.9):.4f} experience in your {random.choice(skills)} skill")
+        if random.random() < 0.2:
+            log("System", f"You took {random.uniform(5, 40):.1f} points of damage")
+    if random.random() < 0.3:
+        t += datetime.timedelta(seconds=2)
+        log("System", f"You healed yourself {random.uniform(14, 24):.1f} points")
+    t += datetime.timedelta(seconds=3)
+    multiplier = random.choice([0.3, 0.5, 0.6, 0.8, 0.9, 1.0, 1.2, 1.5, 2.0])
+    # One believable global, late in the hunt.
+    if kill == 410:
+        multiplier = 210
+    value = 0.29 * multiplier
+    shrapnel = round(value * random.uniform(0.3, 0.7), 2)
+    log("System", f"You received Shrapnel x ({int(shrapnel * 10000)}) Value: {shrapnel:.2f} PED")
+    item, unit = random.choice(items)
+    rest = round(value - shrapnel, 2)
+    if rest > 0:
+        log("System", f"You received {item} x ({max(1, int(rest / unit))}) Value: {rest:.2f} PED")
+    if value >= 50:
+        log("Globals", f"Test Hunter killed a creature (Atrox Young) with a value of {int(value)} PED!")
+    if random.random() < 0.08:
+        log("Globals", f"{random.choice(players)} killed a creature ({random.choice(mobs)}) "
+                       f"with a value of {random.randint(50, 600)} PED!")
+    if random.random() < 0.05:
+        log("System", f"Your Agility has improved by {random.uniform(0.01, 0.09):.4f}")
+
+with open(out_path, "w", newline="") as f:
+    f.write("\r\n".join(lines) + "\r\n")
+print(f"Wrote {len(lines)} lines to {out_path}")

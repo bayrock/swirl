@@ -1,0 +1,38 @@
+{
+  "name": "classic",
+  "description": "Entropia Universe Classic client chat.log (English, with Romanian globals). Line format: 'YYYY-MM-DD HH:MM:SS [Channel] [Speaker] message'.",
+  "line": "^(?<ts>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}) \\[(?<channel>[^\\]]*)\\] \\[(?<speaker>[^\\]]*)\\] (?<body>.*)$",
+  "timestamp": "yyyy-MM-dd HH:mm:ss",
+  "rules": [
+    { "event": "loot",            "channel": "System",  "pattern": "^You received \\[?(?<item>.+?)\\]? x \\((?<qty>[\\d,]+)\\) Value: (?<value>[\\d.]+) PED$" },
+    { "event": "pickup",          "channel": "System",  "pattern": "^Picked up \\[?(?<item>.+?)\\]? \\((?<qty>[\\d,]+)\\)$" },
+    { "event": "crit_dealt",      "channel": "System",  "pattern": "^Critical hit - Additional damage! You inflicted (?<amount>[\\d.]+) points of damage$" },
+    { "event": "damage_dealt",    "channel": "System",  "pattern": "^You inflicted (?<amount>[\\d.]+) points of damage$" },
+    { "event": "crit_taken",      "channel": "System",  "pattern": "^Critical hit - (?<kind>[^!]+)! You took (?<amount>[\\d.]+) points of damage$" },
+    { "event": "damage_taken",    "channel": "System",  "pattern": "^You took (?<amount>[\\d.]+) points of damage$" },
+    { "event": "miss",            "channel": "System",  "pattern": "^You missed$" },
+    { "event": "target_avoided",  "channel": "System",  "pattern": "^The target (?<how>Dodged|Evaded|Jammed) your attack$" },
+    { "event": "avoided",         "channel": "System",  "pattern": "^You (?<how>Dodged|Evaded|Jammed) the attack$" },
+    { "event": "avoided",         "channel": "System",  "pattern": "^The attack (?<how>missed) you$" },
+    { "event": "avoided",         "channel": "System",  "pattern": "^Damage (?<how>deflected)!$" },
+    { "event": "heal_self",       "channel": "System",  "pattern": "^You healed yourself (?<amount>[\\d.]+) points$" },
+    { "event": "heal_other",      "channel": "System",  "pattern": "^You healed (?<target>.+?) with (?<amount>[\\d.]+) points$" },
+    { "event": "skill",           "channel": "System",  "pattern": "^You have gained (?<amount>[\\d.]+) experience in your (?<skill>.+?) skill$" },
+    { "event": "skill",           "channel": "System",  "pattern": "^You have gained (?<amount>[\\d.]+) (?<skill>[A-Z][A-Za-z' ]+)$" },
+    { "event": "attribute",       "channel": "System",  "pattern": "^Your (?<attribute>[A-Z][a-z]+) has improved by (?<amount>[\\d.]+)$" },
+    { "event": "enhancer_break",  "channel": "System",  "pattern": "^Your enhancer (?<enhancer>.+?) on your (?<item>.+?) broke\\. You have (?<remaining>\\d+) enhancers remaining on the item\\. You received (?<value>[\\d.]+) PED Shrapnel\\.$" },
+    { "event": "tier_up",         "channel": "System",  "pattern": "^Your (?<item>.+?) has reached tier (?<tier>[\\d.]+)$" },
+    { "event": "death",           "channel": "System",  "pattern": "^You were killed by the (?<mob>.+?)$" },
+    { "event": "revived",         "channel": "System",  "pattern": "^You have been revived$" },
+    { "event": "mission_done",    "channel": "System",  "pattern": "^Mission completed \\((?<mission>.+)\\)$" },
+    { "event": "mission_new",     "channel": "System",  "pattern": "^New Mission received \\((?<mission>.+)\\)$" },
+    { "event": "position",        "channel": "System",  "pattern": "^\\[(?<planet>[^,\\]]+), (?<x>-?\\d+), (?<y>-?\\d+), (?<z>-?\\d+), (?<label>[^\\]]*)\\]$" },
+
+    { "event": "global_kill",     "channel": "Globals", "pattern": "^Team \"(?<team>.+?)\" killed a creature \\((?<mob>.+)\\) with a value of (?<value>[\\d.]+) (?<unit>PED|PEC)(?: at (?<location>.+?))?!(?<hof> A record has been added to the Hall of Fame!)?$" },
+    { "event": "global_kill",     "channel": "Globals", "pattern": "^(?<player>.+?) killed a creature \\((?<mob>.+)\\) with a value of (?<value>[\\d.]+) (?<unit>PED|PEC)(?: at (?<location>.+?))?!(?<hof> A record has been added to the Hall of Fame!)?$" },
+    { "event": "global_mining",   "channel": "Globals", "pattern": "^(?<player>.+?) found a deposit \\((?<resource>.+)\\) with a value of (?<value>[\\d.]+) (?<unit>PED|PEC)(?: at (?<location>.+?))?!(?<hof> A record has been added to the Hall of Fame!)?$" },
+    { "event": "global_rare",     "channel": "Globals", "pattern": "^(?<player>.+?) has found a rare item \\((?<item>.+)\\) with a value of (?<value>[\\d.]+) (?<unit>PED|PEC)!(?<hof> A record has been added to the Hall of Fame!)?$" },
+    { "event": "global_craft",    "channel": "Globals", "pattern": "^(?<player>.+?) (?:constructed|manufactured) an item \\((?<item>.+)\\) worth (?<value>[\\d.]+) (?<unit>PED|PEC)!(?<hof> A record has been added to the Hall of Fame!)?$" },
+    { "event": "global_kill",     "channel": "Globals", "pattern": "^(?<player>.+?) a ucis o creatură \\((?<mob>.+)\\) cu o valoare de (?<value>[\\d.]+) (?<unit>PED|PEC)!(?<hof> O înregistrare a fost adăugată la Hall of Fame!)?$" }
+  ]
+}
