@@ -186,6 +186,36 @@ Dialog {
                     onActivated: hud.corner = currentValue
                 }
             }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                Label {
+                    text: qsTr("From the side")
+                    color: theme.muted
+                    font.pixelSize: 12
+                }
+                SpinBox {
+                    from: 0; to: 4000; stepSize: 10
+                    editable: true
+                    value: hud.offsetX
+                    onValueModified: hud.offsetX = value
+                }
+                Item { Layout.fillWidth: true }
+                Label {
+                    text: hud.corner.startsWith("top") ? qsTr("From the top") : qsTr("From the bottom")
+                    color: theme.muted
+                    font.pixelSize: 12
+                }
+                SpinBox {
+                    from: 0; to: 4000; stepSize: 10
+                    editable: true
+                    value: hud.offsetY
+                    onValueModified: hud.offsetY = value
+                }
+            }
+            Note {
+                text: qsTr("In pixels, to clear the game's own HUD. The overlay steps aside while Swirl's window is in front, and shows for a moment when you move it.")
+            }
             Note {
                 visible: !hud.layerShell
                 text: qsTr("Without Wayland layer-shell the overlay is an ordinary window; your compositor may put a fullscreen game above it.")

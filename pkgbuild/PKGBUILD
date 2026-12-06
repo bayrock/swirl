@@ -1,5 +1,5 @@
 pkgname=swirl
-pkgver=0.2.1
+pkgver=0.2.2
 pkgrel=1
 pkgdesc='Entropia Universe hunt tracker: loot, cost, return, skills and globals from chat.log'
 arch=('x86_64' 'aarch64')

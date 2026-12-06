@@ -58,7 +58,9 @@ Only System and Globals lines are counted. Loot lines that players type into cha
 
 ![The overlay](docs/screenshot-overlay.png)
 
-On Wayland the overlay is a layer-shell surface on the overlay layer, which compositors put above fullscreen windows. It works on Hyprland, niri, Sway and KDE, needs the `layer-shell-qt` package, and never takes the keyboard. Choose its corner in Settings.
+On Wayland the overlay is a layer-shell surface on the overlay layer, which compositors put above fullscreen windows. It works on Hyprland, niri, Sway and KDE, needs the `layer-shell-qt` package, and never takes the keyboard.
+
+In Settings, choose its corner and how far it sits from the screen's edges, so it clears the game's own HUD. The overlay repeats what Swirl's window shows, so it steps aside while that window is in front. When you turn it on or move it, it shows for a moment so you can see where it went.
 
 ## Command line
 
