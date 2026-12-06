@@ -18,10 +18,10 @@ The open-source Entropia Universe trackers were compared before writing Swirl. N
 - **The list of log line formats,** checked against the MIT parsers of Orion, entropiaorme and Tally.
 - **The spoofing defence:** only `[System] []` and `[Globals] []` lines count.
 - **Replay-test fixtures,** the approach entropiaorme uses.
-- **Planned data sources:**
+- **Data sources:**
   - Entropia Nexus API (`api.entropianexus.com`: `/weapons`, `/weaponamplifiers`, `/medicaltools`, `/armorsets`, `/mobs`). Cost per shot = `Decay + AmmoBurn / 100` PEC.
   - Entropia Central API (`api.entropiacentral.com/weapons/{slug}`).
-  - Neither has markup. Markup will come from pasted in-game market data plus manual overrides.
+  - Neither has markup, so markup comes from what the player types or pastes in.
 
 Swirl copies no code from the Entropia Nexus client, whose license forbids derivatives.
 
